@@ -1,0 +1,18 @@
+# Reverse proxy con TLS automático (Let's Encrypt) delante del servidor MCP.
+# Caddy obtiene y renueva el certificado solo, siempre que:
+#   - el registro DNS A/AAAA de $MCP_DOMAIN apunte a esta máquina, y
+#   - los puertos 80 y 443 estén abiertos al exterior.
+#
+# Variables (se inyectan desde el entorno del contenedor caddy, ver docker-compose.prod.yml):
+#   MCP_DOMAIN  -> p. ej. mcp.tu-dominio.com
+#   ACME_EMAIL  -> email para los avisos de Let's Encrypt
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$MCP_DOMAIN} {
+	# Proxya TODO el dominio al MCP: tanto /mcp como /.well-known/oauth-* (que el
+	# servidor publica en la raíz para el descubrimiento OAuth/DCR de Claude).
+	reverse_proxy discord-echo-mcp:8080
+}

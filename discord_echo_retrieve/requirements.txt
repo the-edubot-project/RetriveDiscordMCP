@@ -1,0 +1,14 @@
+python-dotenv
+SQLAlchemy
+psycopg2-binary
+asyncpg
+pgvector
+fastapi
+uvicorn
+pydantic
+httpx
+rank-bm25
+tokenizers
+langchain-core
+langchain-groq
+langchain-google-genai

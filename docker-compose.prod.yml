@@ -1,0 +1,82 @@
+# Despliegue de PRODUCCIÓN: backend interno + MCP (OAuth obligatorio) + Caddy con TLS.
+#
+# Solo Caddy expone puertos (80/443). El MCP y el backend quedan en la red interna.
+# Arrancar desde la raíz del repo:
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Requiere en .env (además de DB y proveedores):
+#   MCP_SERVICE_KEY, AUTHKIT_DOMAIN, MCP_BASE_URL, MCP_DOMAIN, ACME_EMAIL
+services:
+  discord-echo-retrieve:
+    build:
+      context: .
+      dockerfile: discord_echo_retrieve/Dockerfile
+    image: discord-echo-retrieve:latest
+    container_name: discord-echo-retrieve
+    env_file:
+      - .env
+    environment:
+      # Conecta a tu BD ya existente. Pon DB_HOST/DB_PORT en .env:
+      #   - BD como contenedor en ESTA misma máquina (red de Docker): usa el nombre de
+      #     su servicio/contenedor y el puerto interno (5432), o conéctala a la red `echo`.
+      #   - BD en el host (no en Docker): deja DB_HOST=host.docker.internal (default).
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+    expose:
+      - "8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - echo
+    restart: unless-stopped
+
+  discord-echo-mcp:
+    build:
+      context: ./discord_echo_mcp
+    image: discord-echo-mcp:latest
+    container_name: discord-echo-mcp
+    env_file:
+      - .env
+    environment:
+      BACKEND_BASE_URL: http://discord-echo-retrieve:8000
+      # OAuth OBLIGATORIO en producción (falla el arranque si falta alguno).
+      MCP_SERVICE_KEY: ${MCP_SERVICE_KEY:?define MCP_SERVICE_KEY en .env}
+      AUTHKIT_DOMAIN: ${AUTHKIT_DOMAIN:?define AUTHKIT_DOMAIN en .env}
+      MCP_BASE_URL: ${MCP_BASE_URL:?define MCP_BASE_URL en .env (https://$MCP_DOMAIN)}
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8080
+      MCP_PATH: /mcp
+    # Sin `ports`: solo Caddy lo alcanza por la red interna.
+    expose:
+      - "8080"
+    depends_on:
+      - discord-echo-retrieve
+    networks:
+      - echo
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    container_name: discord-echo-caddy
+    environment:
+      MCP_DOMAIN: ${MCP_DOMAIN:?define MCP_DOMAIN en .env (p. ej. mcp.tu-dominio.com)}
+      ACME_EMAIL: ${ACME_EMAIL:?define ACME_EMAIL en .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - discord-echo-mcp
+    networks:
+      - echo
+    restart: unless-stopped
+
+networks:
+  echo:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:

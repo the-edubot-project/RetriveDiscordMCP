@@ -1,0 +1,15 @@
+# Ignore específico de este Dockerfile (BuildKit lo usa en vez del .dockerignore
+# de la raíz del contexto). Los patrones son relativos a la RAÍZ del contexto de
+# build (la raíz del repo, ver context: en docker-compose.yml).
+.venv/
+venv/
+.git/
+# .env en cualquier nivel (incl. este directorio, que entra vía COPY discord_echo_retrieve).
+**/.env
+**/__pycache__/
+*.pyc
+*.pyo
+*.log
+.logs2/
+# El servidor MCP es otra imagen; no se necesita en la imagen de la API.
+discord_echo_mcp/

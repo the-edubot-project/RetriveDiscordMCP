@@ -1,0 +1,57 @@
+# Despliegue combinado: backend de recuperación (interno) + servidor MCP (público).
+#
+# Arquitectura: SOLO el MCP expone puerto. El backend queda en la red interna de
+# Docker; el MCP lo alcanza por el nombre de servicio `discord-echo-retrieve`.
+# En producción, pon un reverse proxy con TLS delante del MCP (ver README).
+#
+# Config: copia .env.example -> .env (en la raíz) y rellénalo. Ambos servicios
+# leen ese mismo .env; cada uno usa las variables que le aplican.
+services:
+  discord-echo-retrieve:
+    build:
+      # Contexto = raíz del repo para poder copiar `shared/` y `discord_echo_retrieve/`.
+      context: .
+      dockerfile: discord_echo_retrieve/Dockerfile
+    image: discord-echo-retrieve:latest
+    container_name: discord-echo-retrieve
+    env_file:
+      - .env
+    environment:
+      # La BD corre en el host (DB_HOST=localhost en .env): dentro del contenedor
+      # 'localhost' es el propio contenedor, así que apuntamos al host.
+      DB_HOST: host.docker.internal
+    # Sin `ports`: el backend NO se expone a internet, solo a la red interna.
+    # Para depurar en local puedes añadir:  ports: ["8000:8000"]
+    expose:
+      - "8000"
+    extra_hosts:
+      # Resuelve host.docker.internal en Linux (acceso a la BD del host).
+      - "host.docker.internal:host-gateway"
+    networks:
+      - echo
+    restart: unless-stopped
+
+  discord-echo-mcp:
+    build:
+      context: ./discord_echo_mcp
+    image: discord-echo-mcp:latest
+    container_name: discord-echo-mcp
+    env_file:
+      - .env
+    environment:
+      # El MCP alcanza al backend por el nombre de servicio en la red interna.
+      BACKEND_BASE_URL: http://discord-echo-retrieve:8000
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8080
+      MCP_PATH: /mcp
+    ports:
+      - "${MCP_PORT:-8080}:8080"
+    depends_on:
+      - discord-echo-retrieve
+    networks:
+      - echo
+    restart: unless-stopped
+
+networks:
+  echo:
+    driver: bridge
