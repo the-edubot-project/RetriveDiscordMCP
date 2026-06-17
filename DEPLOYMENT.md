@@ -15,6 +15,12 @@ Claude (Code/Desktop/Web) ──OAuth──▶ WorkOS AuthKit
 Solo Caddy se expone a internet. El MCP valida el JWT de AuthKit y reenvía la identidad
 al backend con la service key (red interna).
 
+> **¿El TLS lo termina otro proxy (p. ej. un nginx externo)?** Entonces NO uses Caddy ni
+> abras 80/443: la máquina **solo expone el 8080** y el proxy externo reenvía hacia él. Esa
+> variante usa `docker-compose.nginx.yml` y está documentada en
+> [`deploy/DEPLOY_AWS.md`](./deploy/DEPLOY_AWS.md). **Esta guía** cubre el caso en que **la
+> propia máquina termina el TLS con Caddy** (DNS → esta máquina, puertos 80/443 abiertos).
+
 ---
 
 ## 1. Prerrequisitos

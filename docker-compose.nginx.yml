@@ -1,0 +1,63 @@
+# Despliegue detrás de un nginx EXTERNO (otra nube) que termina el TLS público.
+#
+# Topología:
+#   Claude ──https://edubotmcp.uner.gy──▶ nginx (otra nube, TLS) ──▶ EC2 54.174.147.51:8080
+#
+# A diferencia de docker-compose.prod.yml, aquí NO hay Caddy ni se exponen 80/443:
+# el TLS lo hace el nginx externo. El MCP publica 8080 al host para que ese nginx lo
+# alcance; la seguridad de ese puerto la da el Security Group (allowlist a la IP del nginx).
+#
+# Arrancar desde la raíz del repo:
+#   docker compose -f docker-compose.nginx.yml up -d --build
+#
+# Requiere en .env: DB + proveedores + MCP_SERVICE_KEY + AUTHKIT_DOMAIN + MCP_BASE_URL.
+#   ⚠️ MCP_BASE_URL DEBE ser la URL pública (https://edubotmcp.uner.gy), NO la IP de la EC2:
+#      de ahí salen el discovery OAuth y el `aud` del token que valida WorkOS.
+services:
+  discord-echo-retrieve:
+    build:
+      context: .
+      dockerfile: discord_echo_retrieve/Dockerfile
+    image: discord-echo-retrieve:latest
+    container_name: discord-echo-retrieve
+    env_file:
+      - .env
+    environment:
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+    expose:
+      - "8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - echo
+    restart: unless-stopped
+
+  discord-echo-mcp:
+    build:
+      context: ./discord_echo_mcp
+    image: discord-echo-mcp:latest
+    container_name: discord-echo-mcp
+    env_file:
+      - .env
+    environment:
+      BACKEND_BASE_URL: http://discord-echo-retrieve:8000
+      # OAuth OBLIGATORIO (falla el arranque si falta alguno).
+      MCP_SERVICE_KEY: ${MCP_SERVICE_KEY:?define MCP_SERVICE_KEY en .env}
+      AUTHKIT_DOMAIN: ${AUTHKIT_DOMAIN:?define AUTHKIT_DOMAIN en .env}
+      MCP_BASE_URL: ${MCP_BASE_URL:?define MCP_BASE_URL en .env (https://edubotmcp.uner.gy, NO la IP)}
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8080
+      MCP_PATH: /mcp
+    # Publica 8080 al host para que el nginx externo lo alcance. La protección la da
+    # el Security Group (solo la IP del nginx). NO abrir este puerto a 0.0.0.0/0.
+    ports:
+      - "8080:8080"
+    depends_on:
+      - discord-echo-retrieve
+    networks:
+      - echo
+    restart: unless-stopped
+
+networks:
+  echo:
+    driver: bridge

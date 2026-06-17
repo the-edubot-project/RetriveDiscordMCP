@@ -54,6 +54,26 @@ docker compose up --build
 - El backend NO expone puerto al host (solo red interna). Para depurarlo en local,
   descomenta `ports: ["8000:8000"]` en `docker-compose.yml`.
 
+## Producción
+
+El MCP necesita estar tras **HTTPS** y con OAuth activo. Hay dos topologías según quién
+termina el TLS; elige **una** (no las combines, se pelearían por el 80/443):
+
+1. **TLS propio con Caddy** (`docker-compose.prod.yml`). El DNS de tu dominio apunta
+   **directo** a la máquina, que abre 80/443; Caddy obtiene y renueva el certificado solo.
+   Requiere `MCP_DOMAIN` y `ACME_EMAIL` en `.env`. Pasos y troubleshooting en
+   [`DEPLOYMENT.md`](./DEPLOYMENT.md).
+
+2. **Detrás de un reverse proxy externo** que ya termina el TLS — p. ej. un **nginx** en
+   otra red/nube (`docker-compose.nginx.yml`). Aquí **no** hay Caddy: la máquina **solo
+   expone el 8080** y el proxy externo reenvía hacia él. No necesitas `MCP_DOMAIN` ni
+   `ACME_EMAIL`. El proxy debe reenviar **todo el dominio** (`location /`, no solo `/mcp`,
+   porque el discovery OAuth vive en `/.well-known/...`) y soportar streaming/SSE. Caso
+   concreto (AWS + nginx) en [`deploy/DEPLOY_AWS.md`](./deploy/DEPLOY_AWS.md).
+
+En ambos casos `MCP_BASE_URL` debe ser la **URL pública** (`https://tu-dominio`), nunca una
+IP: de ahí salen el discovery OAuth y el `aud` que valida WorkOS.
+
 ## Puesta en marcha (sin Docker)
 
 ```bash

@@ -44,8 +44,11 @@ BACKEND_BASE_URL=http://localhost:8000 python -m discord_echo_mcp.server
 
 # Docker: both services (MCP published on :8080, backend internal only)
 docker compose up --build
-# Production (adds Caddy + automatic TLS):
+# Production, option A — Caddy terminates TLS (DNS → this host, ports 80/443 open):
 docker compose -f docker-compose.prod.yml up -d --build
+# Production, option B — behind an EXTERNAL reverse proxy (e.g. nginx in another cloud)
+# that terminates TLS; this host runs no Caddy and only exposes :8080:
+docker compose -f docker-compose.nginx.yml up -d --build
 ```
 
 ### Tests
@@ -120,9 +123,26 @@ products). `manage_keys` uses a sync engine (psycopg2) since it's a one-off admi
 `mcp_*` tables and `discord_*`/`models_provider` corpus tables share one `Base`/MetaData
 (`shared/discord_models.py`); `mcp_usage_events` FKs `models_provider` for pricing.
 
+## Deployment topologies
+
+Two production layouts, pick one (never both — they'd fight over 80/443):
+- **Caddy terminates TLS** (`docker-compose.prod.yml`): DNS points directly at the host,
+  Caddy opens 80/443 and auto-issues the cert. Needs `MCP_DOMAIN` + `ACME_EMAIL`. See
+  `DEPLOYMENT.md`.
+- **External reverse proxy** (`docker-compose.nginx.yml`): an upstream nginx (often in
+  another network/cloud) terminates TLS; this host runs **no Caddy** and **only exposes
+  :8080**. No `MCP_DOMAIN`/`ACME_EMAIL`. The proxy must forward the **whole domain**
+  (`location /`, not just `/mcp` — OAuth discovery lives at `/.well-known/...`) and support
+  streaming/SSE. The nginx→host hop is guarded by an IP allowlist, not TLS. This is the
+  current production setup; see `deploy/DEPLOY_AWS.md`.
+
+In both, `MCP_BASE_URL` must be the **public URL** (`https://<domain>`), never an IP — the
+OAuth discovery `resource` and the JWT `aud` are derived from it.
+
 ## Critical production gotcha
 
 In WorkOS you must enable **Resource Indicators (RFC 8707)** and register the resource as
-**exactly** `https://$MCP_DOMAIN/mcp`. The `JWTVerifier` binds the token `aud` to this URL;
-any mismatch rejects every token (the #1 integration failure). Full deployment steps and
-troubleshooting table are in `DEPLOYMENT.md`.
+**exactly** `<MCP_BASE_URL>/mcp` (e.g. `https://$MCP_DOMAIN/mcp` under the Caddy layout).
+The `JWTVerifier` binds the token `aud` to this URL; any mismatch rejects every token (the
+#1 integration failure). Full deployment steps and troubleshooting table are in
+`DEPLOYMENT.md` (Caddy) / `deploy/DEPLOY_AWS.md` (external nginx).
