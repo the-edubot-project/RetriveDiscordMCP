@@ -150,11 +150,13 @@ docker compose -f docker-compose.nginx.yml logs -f discord-echo-mcp
 
 ```bash
 # 1) En la EC2 (local), antes de involucrar al nginx: el MCP responde y trae OAuth.
-curl -s http://localhost:8080/.well-known/oauth-protected-resource
+#    OJO al sufijo /mcp en la ruta (RFC 9728: el path del recurso se anexa al
+#    well-known). La ruta SIN sufijo devuelve 404 aunque todo esté bien.
+curl -s http://localhost:8080/.well-known/oauth-protected-resource/mcp
 # -> JSON con "resource": "https://edubotmcp.uner.gy/mcp"
 
 # 2) A través del nginx (desde fuera): mismo JSON.
-curl -s https://edubotmcp.uner.gy/.well-known/oauth-protected-resource
+curl -s https://edubotmcp.uner.gy/.well-known/oauth-protected-resource/mcp
 ```
 
 Si el (1) ya muestra la URL pública correcta, el MCP está listo y el nginx puede apuntar al
@@ -173,4 +175,4 @@ Si el (1) ya muestra la URL pública correcta, el MCP está listo y el nginx pue
 | La conexión MCP se cuelga o se corta | Falta el soporte de streaming en nginx (`proxy_buffering off`, timeouts largos, `proxy_http_version 1.1`). |
 | Backend no conecta a la BD | `DB_HOST` quedó en `localhost` (debe ser `host.docker.internal`) o el puerto publicado no es el de `DB_PORT`. |
 | Claude conecta pero 401 en cada tool | Falta el Resource Indicator `https://edubotmcp.uner.gy/mcp` exacto en WorkOS (mismatch de `aud`). |
-| `/.well-known/...` da 404 en el 8080 local | El MCP arrancó sin OAuth (revisa `AUTHKIT_DOMAIN`/`MCP_BASE_URL` en `.env`). |
+| `/.well-known/oauth-protected-resource/mcp` da 404 en el 8080 local | El MCP arrancó sin OAuth (revisa `AUTHKIT_DOMAIN`/`MCP_BASE_URL` en `.env`). Nota: la ruta SIN el sufijo `/mcp` da 404 siempre (es lo normal), no lo confundas con un error. |

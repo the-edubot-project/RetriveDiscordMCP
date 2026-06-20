@@ -100,8 +100,10 @@ La primera vez, Caddy tarda unos segundos en emitir el certificado.
 ## 5. Verificación
 
 ```bash
-# El servidor MCP publica la metadata de protected-resource (lo que Claude busca):
-curl https://mcp.tu-dominio.com/.well-known/oauth-protected-resource
+# El servidor MCP publica la metadata de protected-resource (lo que Claude busca).
+# OJO al sufijo /mcp (RFC 9728: el path del recurso se anexa al well-known); la ruta
+# sin sufijo devuelve 404 aunque todo esté bien.
+curl https://mcp.tu-dominio.com/.well-known/oauth-protected-resource/mcp
 # -> JSON con "resource" = https://mcp.tu-dominio.com/mcp y el authorization_server de AuthKit
 ```
 
@@ -122,7 +124,7 @@ Tras el primer login, en la BD aparece un `McpClient` con el `subject` del usuar
 | Síntoma | Causa probable |
 |---|---|
 | Claude no conecta / "invalid token" / 401 en cada tool | Resource Indicators no activado o la URL del recurso no es **exactamente** `https://$MCP_DOMAIN/mcp` (mismatch de `aud`). |
-| `/.well-known/oauth-protected-resource` da 404 | El MCP arrancó sin OAuth (faltan `AUTHKIT_DOMAIN`/`MCP_BASE_URL`) o Caddy no proxya la raíz. |
+| `/.well-known/oauth-protected-resource/mcp` da 404 | El MCP arrancó sin OAuth (faltan `AUTHKIT_DOMAIN`/`MCP_BASE_URL`) o Caddy no proxya la raíz. (La ruta sin el sufijo `/mcp` da 404 siempre; es lo normal.) |
 | Caddy no saca certificado | DNS no apunta aún a la máquina, o 80/443 cerrados. Revisa `docker compose logs caddy`. |
 | Desktop pierde sesión seguido (token expira) | Considera forzar refresh token: en `AuthKitProvider` no aplica, pero si migras a `WorkOSProvider` usa `extra_authorize_params={"scope": "... offline_access"}`. |
 | Backend responde 500 "MCP_SERVICE_KEY no configurada" | Falta `MCP_SERVICE_KEY` en `.env` (debe ser el MISMO en MCP y backend). |
