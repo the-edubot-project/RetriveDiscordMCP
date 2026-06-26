@@ -8,7 +8,6 @@ no hay estado compartido entre usuarios concurrentes del MCP.
 from typing import AsyncIterator
 from contextlib import asynccontextmanager
 
-from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -21,9 +20,15 @@ from . import conf
 
 
 def create_engine() -> AsyncEngine:
-    """Crea la engine async con pool dimensionado para concurrencia multi-usuario
-    y registra el tipo `vector` de pgvector en cada conexión asyncpg (necesario
-    para las queries de producto punto de NaiveRag)."""
+    """Crea la engine async con pool dimensionado para concurrencia multi-usuario.
+
+    NO se registra manualmente el codec de pgvector en asyncpg: el tipo
+    `Vector` de `pgvector.sqlalchemy` ya serializa/deserializa el embedding por
+    sí solo (bind como texto -> cast a `vector` en Postgres). Registrar además
+    `pgvector.asyncpg.register_vector` instala un codec binario que recibe el
+    string ya serializado por SQLAlchemy e intenta `float('[...]')`, rompiendo
+    NaiveRag con "could not convert string to float".
+    """
     engine = create_async_engine(
         settings.THE_EDUBOT_DB_ASYNC_CONN_STRING,
         pool_size=conf.DB_POOL_SIZE,
@@ -31,13 +36,6 @@ def create_engine() -> AsyncEngine:
         pool_timeout=conf.DB_POOL_TIMEOUT,
         pool_pre_ping=True,
     )
-
-    @event.listens_for(engine.sync_engine, "connect")
-    def _register_pgvector(dbapi_connection, _connection_record):
-        # dbapi_connection es la conexión asyncpg adaptada por SQLAlchemy.
-        from pgvector.asyncpg import register_vector
-
-        dbapi_connection.run_async(register_vector)
 
     return engine
 

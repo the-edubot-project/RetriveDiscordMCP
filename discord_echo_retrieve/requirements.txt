@@ -1,8 +1,8 @@
 python-dotenv
-SQLAlchemy
+SQLAlchemy==2.0.51
 psycopg2-binary
-asyncpg
-pgvector
+asyncpg==0.31.0
+pgvector==0.4.2
 fastapi
 uvicorn
 pydantic
